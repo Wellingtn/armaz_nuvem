@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CloudQuest — Armazenamento em Nuvem (Gamificado)</title>
+  <!-- Fonte semelhante ao Duolingo -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&display=swap" rel="stylesheet">
+  <!-- Konva (framework de desenho em Canvas) -->
+  <script src="https://unpkg.com/konva@9/konva.min.js"></script>
+  <!-- GSAP para animações fluidas -->
+  <script src="https://unpkg.com/gsap@3/dist/gsap.min.js"></script>
+  <style>
+    :root{
+      --green:#58CC02; /* vibe Duolingo */
+      --green-dark:#1E7F00;
+      --yellow:#FFD600;
+      --yellow-dark:#D6A800;
+      --blue:#2B70FF;
+      --pink:#FF4B91;
+      --bg:#F5F7FB;
+      --card:#FFFFFF;
+      --ink:#1F2937;
+      --muted:#6B7280;
+      --success:#13CE66;
+      --danger:#FF3B30;
+      --danger-dark:#C02A2A;
+    }
+    *{box-sizing:border-box}
+    body{ margin:0; font-family:'Nunito',system-ui,-apple-system,Segoe UI,Roboto; color:var(--ink); background:var(--bg);} 
+    .container{max-width:1120px; margin:0 auto; padding:24px}
+    header{ display:flex; align-items:center; justify-content:space-between; padding:16px 24px; position:sticky; top:0; background:rgba(245,247,251,0.85); backdrop-filter:blur(8px); z-index:10; border-bottom:1px solid #e9eef6;}
+    .brand{display:flex; align-items:center; gap:12px}
+    .brand-logo{width:44px; height:44px; border-radius:12px; background:linear-gradient(135deg,var(--green),#9AEF00); display:grid; place-items:center; color:white; font-weight:900}
+    .brand h1{font-size:20px; margin:0}
+    .xp-pill{ padding:8px 12px; background:var(--card); border:1px solid #E5E7EB; border-radius:999px; font-weight:800; display:flex; gap:8px; align-items:center; }
+    .btn{ appearance:none; border:none; background:var(--green); color:white; font-weight:900; padding:14px 22px; border-radius:16px; cursor:pointer; transition:transform .06s ease, box-shadow .2s ease; box-shadow:0 8px 0 var(--green-dark);} 
+    .btn:disabled{ background:#BDBDBD; box-shadow:0 8px 0 #9E9E9E; cursor:not-allowed; }
+    .btn:hover:not(:disabled){ transform:translateY(-1px) } .btn:active:not(:disabled){ transform:translateY(4px); box-shadow:0 4px 0 var(--green-dark) }
+    .btn-secondary{ background:var(--blue); box-shadow:0 8px 0 #184FD5 }
+    .btn-warn{ background:var(--yellow); color:var(--ink); box-shadow:0 8px 0 var(--yellow-dark) }
+    .btn-danger{ background:var(--danger); box-shadow:0 8px 0 var(--danger-dark) }
+    .hero{ display:grid; grid-template-columns:1.2fr 1fr; gap:24px; align-items:center; padding:32px 0 }
+    .hero h2{ font-size:44px; margin:0 0 12px 0; line-height:1.02 }
+    .hero p{ font-size:18px; color:var(--muted) }
+    .card-grid{ display:grid; grid-template-columns:1fr; gap:18px; margin-top:18px; }
+    @media (min-width: 768px) {
+        .card-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (min-width: 1024px) {
+        .card-grid { grid-template-columns: repeat(3, 1fr); }
+        /* Centraliza os 2 últimos cards na última linha */
+        .card-grid > :nth-child(4) { grid-column-start: 1; }
+        .card-grid > :nth-child(5) { grid-column-start: 2; }
+    }
+    .card{ background:var(--card); border:1px solid #E5E7EB; border-radius:24px; padding:18px; box-shadow:0 8px 24px rgba(17,24,39,.06) }
+    .card h3{ margin:0 0 6px 0 }
+    .footerbar{ display:flex; justify-content:center; padding:24px }
+
+    /* Páginas (SPA) */
+    .screen{ display:none } .screen.active{ display:block }
+
+    /* HUD do jogo */
+    .hud{ display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--card); border:1px solid #E5E7EB; border-radius:18px; padding:10px 14px; margin:14px 0 }
+    .progress-wrap{ flex:1; background:#EEF2FF; border-radius:999px; overflow:hidden; height:14px; border:1px solid #CBD5E1 }
+    .progress{ height:100%; width:0%; background:linear-gradient(90deg,var(--green),#9AEF00); transition:width .3s ease; }
+    .badge{ padding:8px 12px; background:#FFF3C4; border:1px dashed #FDE68A; border-radius:999px; font-weight:800 }
+
+    /* Área de jogo */
+    #stageWrap{ background:linear-gradient(180deg,#F8FAFF, #EAF1FF); border:1px solid #E5E7EB; border-radius:24px; padding:12px; position:relative; }
+    #stage{ width:100%; height:560px; background:transparent; border-radius:18px; }
+
+    .controls{ display:flex; gap:12px; flex-wrap:wrap; margin:12px 0; align-items:center; }
+    .pill{ font-weight:900; padding:8px 12px; border-radius:999px; border:1px solid #E5E7EB; background:var(--card) }
+    .hint-pill { flex:1; text-align:center; background: #E0F2FE; color: #0C4A6E; }
+
+    .toast{ position:fixed; right:18px; bottom:18px; background:var(--ink); color:white; padding:12px 14px; border-radius:14px; box-shadow:0 8px 24px rgba(0,0,0,.25); opacity:0; transform:translateY(16px); z-index:100; }
+
+    .legend{ display:flex; gap:8px; flex-wrap:wrap; margin-top:8px }
+    .legend .legend-item{ display:flex; align-items:center; gap:6px; padding:6px 10px; background:var(--card); border:1px solid #E5E7EB; border-radius:12px }
+    .legend-color{ width:12px; height:12px; border-radius:4px }
+    .sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0 }
+    
+    /* Caixa de Explicação Técnica */
+    .explanation-box {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+        width: 280px;
+        background: rgba(255, 255, 255, 0.9);
+        border: 1px solid #E5E7EB;
+        border-radius: 16px;
+        padding: 16px;
+        box-shadow: 0 8px 24px rgba(17,24,39,.1);
+        backdrop-filter: blur(5px);
+        opacity: 0;
+        transform: translateX(20px);
+        visibility: hidden;
+        z-index: 50;
+    }
+    .explanation-box h4 {
+        margin: 0 0 8px 0;
+        font-size: 16px;
+        color: var(--ink);
+    }
+    .explanation-box p {
+        margin: 0;
+        font-size: 14px;
+        color: var(--muted);
+        line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand" role="banner">
+      <div class="brand-logo" aria-hidden="true">☁</div>
+      <h1>CloudQuest</h1>
+    </div>
+    <div class="xp-pill" aria-live="polite" id="xpPill">⭐ 0 XP</div>
+  </header>
+
+  <!-- ========================= LANDING ========================= -->
+  <main id="landing" class="screen active" aria-label="Landing">
+    <div class="container">
+      <section class="hero">
+        <div>
+          <h2>Armazenamento em nuvem <span style="color:var(--green)">do jeitinho certo</span>.</h2>
+          <p>
+            Nuvem é quando seus arquivos vivem em servidores distribuídos, acessíveis pela internet. Isso traz
+            <strong>alta disponibilidade</strong>, <strong>resiliência</strong> e <strong>escala</strong>. Nesta jornada, você vai <em>jogar</em> para entender o processo completo.
+          </p>
+          <div class="controls">
+            <button class="btn" id="btnComecar">Começar agora</button>
+          </div>
+        </div>
+        <div class="card" aria-hidden="true">
+          <div style="width:100%; height:340px; border-radius:18px; background:radial-gradient(100% 100% at 70% 20%, #C7F9CC 0%, #E9FFEA 35%, #DAE6FF 100%); display:flex; flex-direction:column; justify-content:center; align-items:center; gap:16px; padding:20px;">
+            <img src="comp_nuvem.png" alt="Fluxo de armazenamento em nuvem: Documento, Segurança, Nuvem, Acesso" style="max-width: 100%; height: auto; border-radius: 12px; object-fit: contain;">
+            <div style="margin-top:8px; font-weight:900; color:#111827">Upload • Criptografia • Distribuição • Acesso</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card-grid" aria-label="Como Funciona">
+        <article class="card">
+          <h3>1) Upload do Arquivo</h3>
+          <p>O usuário seleciona um arquivo e envia para a nuvem. O arquivo é então fragmentado em partes menores para facilitar o transporte e aumentar a segurança.</p>
+        </article>
+        <article class="card">
+          <h3>2) Transmissão pela Internet</h3>
+          <p>Cada fragmento é criptografado (codificado para proteger contra acessos indevidos) e enviado pela rede até os servidores do provedor de nuvem.</p>
+        </article>
+        <article class="card">
+          <h3>3) Distribuição e Armazenamento</h3>
+          <p>Os fragmentos são armazenados em diferentes servidores e datacenters. Essa distribuição garante redundância: se um servidor falhar, o arquivo continua disponível.</p>
+        </article>
+        <article class="card">
+          <h3>4) Organização e Indexação</h3>
+          <p>O sistema registra metadados (nome, data, etc.) e um identificador único para que o arquivo seja localizado facilmente, mesmo que esteja fragmentado.</p>
+        </article>
+        <article class="card">
+          <h3>5) Download ou Acesso</h3>
+          <p>Quando solicitado, o sistema busca os fragmentos, os transmite de volta, descriptografa e remonta o arquivo no dispositivo do usuário, pronto para uso.</p>
+        </article>
+      </section>
+
+      <div class="footerbar">
+        <button class="btn" id="ctaPlay">Jogar a missão introdutória ▶</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================= JOGO ========================= -->
+  <main id="game" class="screen" aria-label="Jogo">
+    <div class="container">
+      <div class="hud">
+        <div class="pill">Missão: Upload ➜ Criptografar ➜ Distribuir ➜ Indexar ➜ Recuperar ➜ Download</div>
+        <div class="pill" id="score">Pontos: 0</div>
+        <div class="pill" id="badge">Badge: —</div>
+        <div class="progress-wrap" aria-label="Progresso"><div class="progress" id="progressBar"></div></div>
+        <button class="btn btn-danger" id="btnVoltar">⟵ Sair</button>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="btnUpload">1. Fazer Upload</button>
+        <button class="btn btn-warn" id="btnRecover" disabled>2. Recuperar de Falha</button>
+        <button class="btn btn-secondary" id="btnDownload" disabled>3. Baixar Arquivo</button>
+        <button class="btn btn-secondary" id="btnAvancar" style="display: none;">Avançar →</button>
+        <span class="pill hint-pill" id="hint">Clique em 'Fazer Upload' para começar.</span>
+      </div>
+
+      <div id="stageWrap">
+          <div id="stage" role="application" aria-label="Área interativa do jogo"></div>
+          <div id="explanationBox" class="explanation-box">
+              <h4 id="explanationTitle"></h4>
+              <p id="explanationText"></p>
+          </div>
+      </div>
+      <div class="toast" id="toast" role="status" aria-live="polite">+10 XP</div>
+    </div>
+  </main>
+
+  <script>
+    // ======= Navegação e Estado Global =======
+    const landing = document.getElementById('landing');
+    const game = document.getElementById('game');
+    const btnComecar = document.getElementById('btnComecar');
+    const ctaPlay = document.getElementById('ctaPlay');
+    const btnVoltar = document.getElementById('btnVoltar');
+    
+    let gameState = {
+        xp: 0,
+        points: 0,
+        progress: 0,
+        fileNode: null,
+        shards: [],
+        failedServer: null,
+        isRecovering: false,
+    };
+
+    function go(screen){ 
+        for(const s of [landing, game]) s.classList.remove('active'); 
+        screen.classList.add('active'); 
+        window.scrollTo({top:0, behavior:'smooth'}); 
+        if(screen === game) {
+            resetGame();
+        }
+    }
+    btnComecar.onclick = () => go(game); 
+    ctaPlay.onclick = () => go(game); 
+    btnVoltar.onclick = () => go(landing);
+    
+    // ======= Audio (efeitos sonoros simples) =======
+    function playSound(type = 'coin') {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (!ctx) return;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.connect(g);
+        g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.0001, ctx.currentTime);
+        
+        switch(type) {
+            case 'coin':
+                o.type='square';
+                o.frequency.setValueAtTime(880, ctx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.01);
+                o.frequency.exponentialRampToValueAtTime(1760, ctx.currentTime + 0.12);
+                g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);
+                break;
+            case 'fail':
+                o.type = 'sawtooth';
+                o.frequency.setValueAtTime(220, ctx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.01);
+                o.frequency.exponentialRampToValueAtTime(80, ctx.currentTime + 0.2);
+                g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.3);
+                break;
+            case 'success':
+                 o.type = 'sine';
+                 o.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
+                 g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.01);
+                 setTimeout(() => o.frequency.setValueAtTime(659.25, ctx.currentTime), 100); // E5
+                 setTimeout(() => o.frequency.setValueAtTime(783.99, ctx.currentTime), 200); // G5
+                 g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.4);
+                 break;
+        }
+        o.start();
+        o.stop(ctx.currentTime + 0.5);
+    }
+
+    // ======= HUD e UI Updates =======
+    const xpPill = document.getElementById('xpPill');
+    const scoreEl = document.getElementById('score');
+    const badgeEl = document.getElementById('badge');
+    const progressBar = document.getElementById('progressBar');
+    const hint = document.getElementById('hint');
+    const toast = document.getElementById('toast');
+    const btnUpload = document.getElementById('btnUpload');
+    const btnRecover = document.getElementById('btnRecover');
+    const btnDownload = document.getElementById('btnDownload');
+    const btnAvancar = document.getElementById('btnAvancar');
+    
+    const explanationBox = document.getElementById('explanationBox');
+    const explanationTitle = document.getElementById('explanationTitle');
+    const explanationText = document.getElementById('explanationText');
+
+    function updateUI() {
+        xpPill.textContent = `⭐ ${gameState.xp} XP`;
+        scoreEl.textContent = `Pontos: ${gameState.points}`;
+        progressBar.style.width = gameState.progress + '%';
+    }
+
+    function addXP(n, message = `+${n} XP`){ 
+        gameState.xp += n; 
+        gameState.points += n; 
+        gameState.progress = Math.min(100, gameState.progress + n / 2); 
+        updateUI();
+        toast.textContent = message;
+        gsap.fromTo(toast, {opacity:0, y:16}, {opacity:1, y:0, duration:.18, onComplete:() => { 
+            setTimeout(() => gsap.to(toast, {opacity:0, y:16, duration:.24}), 1000); 
+        }}); 
+        playSound('coin'); 
+    }
+    
+    function setBadge(text){ 
+        badgeEl.textContent = `Badge: ${text}`; 
+        gsap.fromTo(badgeEl, {scale:0.9}, {scale:1, duration:.2, ease:'back.out(2)'}); 
+    }
+    
+    function setHint(text) {
+        gsap.to(hint, { opacity: 0, duration: 0.2, onComplete: () => {
+            hint.innerHTML = text;
+            gsap.to(hint, { opacity: 1, duration: 0.2 });
+        }});
+    }
+
+    function showExplanation(title, text) {
+        explanationTitle.textContent = title;
+        explanationText.textContent = text;
+        gsap.to(explanationBox, {
+            opacity: 1,
+            x: 0,
+            visibility: 'visible',
+            duration: 0.4,
+            ease: 'power2.out'
+        });
+    }
+    
+    function setControlsVisibility(state) {
+        const mainButtons = [btnUpload, btnRecover, btnDownload];
+        if (state === 'avancar') {
+            mainButtons.forEach(btn => btn.style.display = 'none');
+            btnAvancar.style.display = 'inline-block';
+        } else { // 'main'
+            mainButtons.forEach(btn => btn.style.display = 'inline-block');
+            btnAvancar.style.display = 'none';
+        }
+    }
+
+    // ======= Konva Stage Setup =======
+    const stageContainer = document.getElementById('stage');
+    const stage = new Konva.Stage({ container:'stage', width: stageContainer.clientWidth, height: 560 });
+    const layerBg = new Konva.Layer();
+    const layer = new Konva.Layer();
+    stage.add(layerBg, layer);
+    window.addEventListener('resize', () => { 
+        stage.width(stageContainer.clientWidth); 
+        resetGame();
+        drawBackground(); 
+        layer.draw(); 
+    });
+
+    // ======= Ícones e Elementos Gráficos =======
+    function iconFile({x, y, size=64, color='#fff', type='data'}) {
+        const g = new Konva.Group({x, y, draggable:true, name: type});
+        const strokeColor = type === 'data' ? '#CBD5E1' : '#FBBF24';
+        const body = new Konva.Rect({width:size, height:size*1.2, fill:color, stroke:strokeColor, strokeWidth:2, cornerRadius:14});
+        const dog = new Konva.Line({ points:[size*0.62,0, size, size*0.38, size*0.62, size*0.38], closed:true, fill:'#E5F6FF', stroke:strokeColor, strokeWidth:2 });
+        const icon = new Konva.Text({
+            x: size * 0.25, y: size * 0.5,
+            text: type === 'data' ? '📄' : '🛡️',
+            fontSize: size * 0.5, name: 'icon'
+        });
+        g.add(body, dog, icon);
+        g.cache();
+        return g;
+    }
+
+    function iconCloud({x,y}){ 
+        const g = new Konva.Group({x,y, name:'cloud'});
+        const cloudPath = new Konva.Path({
+            data: 'M163.5,63.5c-2.8-21.5-21.1-38-43.5-38c-14.9,0-27.9,7.7-35.9,19.1c-5.7-4.4-12.9-7.1-20.6-7.1c-18.2,0-33,14.8-33,33 c0,2.5,0.3,4.9,0.8,7.2C13.8,83.8,0,100.4,0,119.5c0,22.4,18.1,40.5,40.5,40.5h120c24.8,0,45-20.2,45-45 C205.5,92.6,187.2,72.8,163.5,63.5z',
+            fill: '#FFFFFF', stroke: '#CBD5E1', strokeWidth: 2,
+            scale: { x: 1.1, y: 1.1 }
+        });
+        const check = new Konva.Text({x:90,y:55,text:'✅', fontSize:48, opacity:0, name:'check'}); 
+        g.add(cloudPath, check); 
+        g.cache(); 
+        return g; 
+    }
+
+    function iconServer({x,y,label='Servidor'}){ 
+        const g = new Konva.Group({x,y, name:'server', draggable:false}); 
+        const base = new Konva.Rect({width:140, height:84, cornerRadius:16, fill:'#FFFFFF', stroke:'#CBD5E1', strokeWidth:2, name:'base'}); 
+        const led1 = new Konva.Circle({x:18,y:20,radius:5, fill:'#10B981'}); 
+        const led2 = new Konva.Circle({x:38,y:20,radius:5, fill:'#F59E0B'});
+        const text = new Konva.Text({x:0,y:64,width:140,align:'center',text:label,fontFamily:'Nunito',fontStyle:'900',fontSize:12, fill:'#111827'}); 
+        const failIcon = new Konva.Text({x: 50, y: 20, text: '❌', fontSize: 40, opacity: 0, name: 'failIcon'});
+        g.add(base,led1,led2,text, failIcon); 
+        g.cache(); 
+        return g; 
+    }
+    
+    function iconHouse({x,y}){ 
+        const g = new Konva.Group({x,y, name:'house'});
+        const base = new Konva.Rect({ x: 0, y: 0, width: 100, height: 80, cornerRadius: 14, fill: '#FFFFFF', stroke: '#CBD5E1', strokeWidth: 2 });
+        const monitorIcon = new Konva.Group({ x: 25, y: 15 });
+        const screen = new Konva.Rect({ width: 50, height: 35, cornerRadius: 5, fill: '#E0F2FE', stroke: 'var(--blue)', strokeWidth: 2 });
+        const stand = new Konva.Rect({ x: 20, y: 35, width: 10, height: 10, fill: 'var(--blue)' });
+        const standBase = new Konva.Rect({ x: 10, y: 45, width: 30, height: 5, cornerRadius: 2, fill: 'var(--blue)' });
+        monitorIcon.add(screen, stand, standBase);
+        g.add(base, monitorIcon); 
+        g.cache(); 
+        return g; 
+    }
+    
+    function iconIndex({x, y}) {
+        const g = new Konva.Group({x, y, name: 'index'});
+        const base = new Konva.Rect({ width: 80, height: 100, cornerRadius: 10, fill: '#E5E7EB', stroke: '#9CA3AF', strokeWidth: 2 });
+        for (let i = 0; i < 3; i++) {
+            g.add(new Konva.Rect({ x: 10, y: 15 + i * 25, width: 60, height: 15, cornerRadius: 5, fill: '#FFF' }));
+            g.add(new Konva.Rect({ x: 35, y: 20 + i * 25, width: 10, height: 5, cornerRadius: 2, fill: '#D1D5DB' }));
+        }
+        g.cache();
+        return g;
+    }
+
+    // ======= Background =======
+    const cityNames = ['São Paulo', 'Londres', 'Nova York', 'Tóquio', 'Sydney'];
+    let servers = []; 
+
+    function drawBackground(){ 
+        layerBg.destroyChildren();
+        const gradient = new Konva.Rect({x:0,y:0,width:stage.width(),height:stage.height(), fillLinearGradientStartPoint:{x:0,y:0}, fillLinearGradientEndPoint:{x:0,y:stage.height()}, fillLinearGradientColorStops:[0,'#EAF1FF', 1,'#F8FAFF']}); 
+        layerBg.add(gradient);
+        for(let i=0; i<10; i++){ const y = 40 + i*60; layerBg.add(new Konva.Line({ points:[20,y, stage.width()-20, y], stroke:'#C7D2FE', dash:[6,6], opacity:.25 })); }
+        for(let i=0; i<12; i++){ const x = 40 + i*((stage.width()-80)/11); layerBg.add(new Konva.Line({ points:[x,20, x, stage.height()-20], stroke:'#C7D2FE', dash:[6,6], opacity:.25 })); }
+        layerBg.draw();
+    }
+    drawBackground();
+
+    // ======= Lógica Principal do Jogo =======
+    let cloud, house; 
+
+    function setupScene() {
+        layer.destroyChildren(); 
+        cloud = iconCloud({x:(stage.width()/2)-120, y:20}); 
+        house = iconHouse({x:60, y:stage.height() - 300}); 
+        const serverY = stage.height() - 120;
+        const serverWidth = 140;
+        const serverSpacing = 30;
+        const totalWidth = (cityNames.length * serverWidth) + ((cityNames.length - 1) * serverSpacing);
+        const startX = (stage.width() - totalWidth) / 2;
+        servers = cityNames.map((cityName, i) => {
+            const x = startX + i * (serverWidth + serverSpacing);
+            const s = iconServer({x: x, y: serverY, label: cityName});
+            layer.add(s);
+            return {node: s, city: { name: cityName }, shard: null};
+        });
+        layer.add(cloud, house);
+        layer.draw();
+    }
+
+    function resetGame(){
+        if (gameState.fileNode) gameState.fileNode.destroy();
+        Object.assign(gameState, { xp: 0, points: 0, progress: 0, fileNode: null, shards: [], failedServer: null, isRecovering: false });
+        setupScene(); 
+        servers.forEach(s => {
+            s.shard = null;
+            const base = s.node.findOne('.base');
+            const failIcon = s.node.findOne('.failIcon');
+            base.fill('#FFFFFF'); base.stroke('#CBD5E1'); failIcon.opacity(0);
+        });
+        setControlsVisibility('main');
+        btnUpload.disabled = false; btnRecover.disabled = true; btnDownload.disabled = true;
+        setHint("Clique em 'Fazer Upload' para começar.");
+        setBadge('Iniciante');
+        updateUI();
+        showExplanation('Etapa 1: Upload e Ingestão', 'O processo começa com o envio do seu ficheiro para um endpoint de entrada na nuvem, que o prepara para ser distribuído de forma segura.');
+        layer.draw();
+    }
+
+    function makeFile(){ 
+        if(gameState.fileNode) return;
+        gameState.fileNode = iconFile({x:100, y:100, type: 'data'}); 
+        layer.add(gameState.fileNode); 
+        layer.draw();
+        const cloudPath = cloud.findOne('Path');
+        const check = cloud.findOne('.check');
+        gameState.fileNode.on('dragmove', () => { 
+            const intersects = Konva.Util.haveIntersection(cloud.getClientRect(), gameState.fileNode.getClientRect()); 
+            cloudPath.stroke(intersects ? 'var(--green)' : '#CBD5E1');
+            cloudPath.strokeWidth(intersects ? 4 : 2);
+            gsap.to(cloud, { scaleX: intersects ? 1.03 : 1, scaleY: intersects ? 1.03 : 1, duration: 0.2 });
+            layer.batchDraw(); 
+        });
+        gameState.fileNode.on('dragend', () => { 
+            cloudPath.stroke('#CBD5E1'); cloudPath.strokeWidth(2);
+            gsap.to(cloud, { scaleX: 1, scaleY: 1, duration: 0.2 });
+            if(Konva.Util.haveIntersection(cloud.getClientRect(), gameState.fileNode.getClientRect())) {
+                addXP(10, "Arquivo enviado!"); 
+                setBadge('Uploader'); 
+                setHint('Upload concluído!');
+                btnUpload.disabled = true;
+                gameState.fileNode.draggable(false);
+                gsap.to(gameState.fileNode, { 
+                    duration:0.35, x:cloud.x()+110, y:cloud.y()+60, scale:0.2, opacity:0, 
+                    onUpdate:() => layer.batchDraw(), 
+                    onComplete:() => { 
+                        gsap.to(check, {opacity:1, duration:0.25, onComplete: () => {
+                            setTimeout(() => {
+                                gsap.to(check,{opacity:0, duration:0.2}); 
+                                animateEncryption(); 
+                            }, 500);
+                        }});
+                    }
+                });
+            } else { setHint("Arraste o arquivo para a nuvem."); }
+        });
+        setHint("Arraste o arquivo para a nuvem.");
+    }
+
+    function animateEncryption() {
+        setControlsVisibility('avancar');
+        setHint('Clique em Avançar para continuar.');
+        showExplanation('Etapa 2: Criptografia', 'Antes de ser fragmentado, o ficheiro é encriptado. Isso significa que os dados são codificados para que apenas utilizadores autorizados possam lê-los, garantindo a segurança.');
+        const tempFile = iconFile({x: cloud.x() + 80, y: cloud.y() + 40, size: 80, type: 'data'});
+        const lock = new Konva.Text({ text: '🔒', fontSize: 40, x: tempFile.x() + 20, y: tempFile.y() + 30, opacity: 0 });
+        layer.add(tempFile, lock);
+        gsap.from(tempFile, { scale: 0.5, opacity: 0, duration: 0.3 });
+        gsap.to(lock, { opacity: 1, scale: 1.2, duration: 0.4, ease: 'back.out(2)', delay: 0.3 });
+
+        btnAvancar.onclick = () => {
+            btnAvancar.onclick = null;
+            setControlsVisibility('main');
+            gsap.to([tempFile, lock], { opacity: 0, duration: 0.3, onComplete: () => {
+                tempFile.destroy();
+                lock.destroy();
+                splitIntoShards();
+            }});
+        };
+    }
+
+    function splitIntoShards(){
+        const origin = {x:stage.width()/2 - 40, y: 180};
+        const numDataShards = 4;
+        const numParityShards = 1;
+        for(let i = 0; i < numDataShards + numParityShards; i++) {
+            const isParity = i === numDataShards;
+            const part = iconFile({
+                x: origin.x, y: origin.y, size: 54, 
+                color: isParity ? '#FEF9C3' : '#F0FDFA',
+                type: isParity ? 'parity' : 'data'
+            });
+            layer.add(part);
+            gameState.shards.push(part);
+            const angle = (i / (numDataShards + numParityShards)) * Math.PI * 2;
+            const targetX = origin.x + 200 * Math.cos(angle);
+            const targetY = origin.y + 80 * Math.sin(angle);
+            gsap.to(part, { x: targetX, y: targetY, rotation:(Math.random()*10-5), duration:0.6, ease:'back.out(1.8)', delay:i*0.08, onUpdate:() => layer.batchDraw() });
+            part.on('dragstart', () => gsap.to(part,{scale:1.05, duration:0.1, onUpdate:()=>layer.batchDraw()}));
+            part.on('dragend', () => { gsap.to(part,{scale:1, duration:0.1, onUpdate:()=>layer.batchDraw()}); handleShardDrop(part); });
+        }
+        setHint("Arraste cada fragmento para um servidor.");
+        showExplanation('Etapa 3: Codificação de Eliminação', 'O ficheiro é dividido em fragmentos de dados (📄) e de paridade (🛡️). A paridade permite reconstruir dados perdidos sem precisar de uma cópia completa.');
+        setBadge('Fragmentador'); 
+        addXP(10, "Arquivo fragmentado!");
+    }
+
+    function handleShardDrop(part){
+        let placed = false;
+        servers.forEach(server => {
+            if(Konva.Util.haveIntersection(server.node.getClientRect(), part.getClientRect()) && !server.shard) {
+                const npos = { x: server.node.x() + 45, y: server.node.y() + 15 };
+                part.position(npos); part.draggable(false); server.shard = part; placed = true;
+                addXP(10, `Shard em ${server.city.name}`);
+                const glow = new Konva.Rect({x:-6,y:-6,width:152,height:96, cornerRadius:20, fill:'var(--green)', opacity:0.35}); 
+                server.node.add(glow); layer.draw(); 
+                gsap.to(glow,{opacity:0, duration:0.5, onComplete:()=>glow.destroy()});
+            }
+        });
+        if(!placed) { setHint("Solte o fragmento em um servidor vago."); }
+        const placedShards = servers.filter(s => s.shard).length;
+        if (placedShards === 1) {
+            showExplanation('Etapa 4: Distribuição Geográfica', 'Cada fragmento é enviado para um local físico diferente. Isso garante que a falha de um único servidor não comprometa todo o ficheiro.');
+        }
+        if(placedShards === cityNames.length) {
+            setBadge('Distribuidor');
+            setHint('Distribuído! A registar a localização dos fragmentos...');
+            setTimeout(animateIndexing, 1000);
+        }
+        layer.draw();
+    }
+    
+    function animateIndexing() {
+        setControlsVisibility('avancar');
+        setHint('Clique em Avançar para continuar.');
+        showExplanation('Etapa 5: Organização e Indexação', 'O sistema cria um índice (metadados) que regista a localização de cada fragmento. Isso é essencial para encontrar e remontar o ficheiro rapidamente quando for solicitado.');
+        const indexNode = iconIndex({ x: stage.width() / 2 - 40, y: 220 });
+        indexNode.opacity(0);
+        layer.add(indexNode);
+        gsap.to(indexNode, { opacity: 1, duration: 0.4 });
+        servers.forEach(server => {
+            if (!server.shard) return;
+            const start = server.node.position();
+            const line = new Konva.Line({
+                points: [start.x + 70, start.y, start.x + 70, start.y],
+                stroke: 'var(--blue)', strokeWidth: 2, dash: [4, 4]
+            });
+            layer.add(line);
+            line.zIndex(0);
+            gsap.to(line.points(), {
+                duration: 0.8,
+                value: [start.x + 70, start.y, indexNode.x() + 40, indexNode.y() + 50],
+                onUpdate: () => layer.batchDraw()
+            });
+        });
+
+        btnAvancar.onclick = () => {
+            btnAvancar.onclick = null;
+            setControlsVisibility('main');
+            gsap.to(indexNode, { opacity: 0, duration: 0.4 });
+            layer.find('Line').forEach(l => gsap.to(l, { opacity: 0, duration: 0.4, onComplete: () => l.destroy() }));
+            setTimeout(simulateServerFailure, 500);
+        };
+    }
+
+    function simulateServerFailure() {
+        const dataServers = servers.filter(s => s.shard && s.shard.name() === 'data');
+        if(dataServers.length === 0) return;
+        const serverToFail = dataServers[Math.floor(Math.random() * dataServers.length)];
+        gameState.failedServer = serverToFail;
+        const base = serverToFail.node.findOne('.base');
+        const failIcon = serverToFail.node.findOne('.failIcon');
+        gsap.to(base, { fill: '#FECACA', stroke: 'var(--danger)', duration: 0.3 });
+        gsap.to(failIcon, { opacity: 1, duration: 0.3 });
+        if (serverToFail.shard) { gsap.to(serverToFail.shard, { opacity: 0.3, duration: 0.3, onUpdate: () => layer.batchDraw() }); }
+        playSound('fail');
+        setHint(`Servidor falhou! Clique em 'Recuperar'.`);
+        showExplanation('Etapa 6: Simulação de Falha', 'Falhas de hardware são inevitáveis. Um dos servidores ficou offline, e o fragmento de dados que ele continha tornou-se inacessível.');
+        btnRecover.disabled = false;
+    }
+    
+    function recoverFromFailure() {
+        if (!gameState.failedServer || gameState.isRecovering) return;
+        gameState.isRecovering = true; btnRecover.disabled = true;
+        setHint('Recuperando dados...');
+        showExplanation('Etapa 7: Recuperação de Dados', 'O sistema utiliza os fragmentos restantes (dados + paridade) para calcular e reconstruir matematicamente a parte exata do ficheiro que foi perdida.');
+        const recoveryPoint = { x: stage.width() / 2 - 30, y: 100 };
+        const survivingShards = servers.filter(s => s !== gameState.failedServer && s.shard).map(s => s.shard);
+        survivingShards.forEach((shard, i) => {
+            gsap.to(shard, { x: recoveryPoint.x + (Math.random()-0.5)*50, y: recoveryPoint.y + (Math.random()-0.5)*50, duration: 0.8, ease: 'power2.inOut', delay: i * 0.1, onUpdate: () => layer.batchDraw() });
+        });
+        setTimeout(() => {
+            const recoveredShard = iconFile({ x: recoveryPoint.x, y: recoveryPoint.y, size: 54, color: '#F0FDFA', type: 'data' });
+            recoveredShard.opacity(0); layer.add(recoveredShard);
+            survivingShards.forEach(s => s.destroy());
+            gsap.to(recoveredShard, { opacity: 1, scale: 1.1, duration: 0.5, onComplete: () => gsap.to(recoveredShard, { scale: 1, duration: 0.2 }) });
+            const failedServer = gameState.failedServer;
+            const targetPos = { x: failedServer.node.x() + 45, y: failedServer.node.y() + 15 };
+            gsap.to(recoveredShard, {
+                x: targetPos.x, y: targetPos.y, duration: 0.7, ease: 'back.out(1.7)', delay: 0.5,
+                onUpdate: () => layer.batchDraw(),
+                onComplete: () => {
+                    failedServer.shard = recoveredShard;
+                    gameState.shards = servers.map(s => s.shard); 
+                    const base = failedServer.node.findOne('.base');
+                    const failIcon = failedServer.node.findOne('.failIcon');
+                    gsap.to(base, { fill: '#FFFFFF', stroke: '#CBD5E1', duration: 0.3 });
+                    gsap.to(failIcon, { opacity: 0, duration: 0.3 });
+                    addXP(50, "Dado recuperado!");
+                    setBadge('Recovery Master');
+                    setHint("Recuperado! Clique em 'Baixar'.");
+                    btnDownload.disabled = false;
+                    playSound('success');
+                }
+            });
+        }, 1200);
+    }
+
+    function animateDownload(){
+        if(btnDownload.disabled) return;
+        btnDownload.disabled = true;
+        setHint('Baixando e reconstruindo o arquivo...');
+        showExplanation('Etapa 8: Reconstrução e Download', 'Com todos os fragmentos de dados disponíveis (incluindo o recuperado), o sistema os reúne para montar o ficheiro original e entregá-lo a si.');
+        const dataShards = servers.map(s => s.shard).filter(s => s && s.name() === 'data');
+        dataShards.forEach((part, i) => { 
+            const dst = {x:house.x()+40 + i*4, y:house.y()+50};
+            gsap.to(part, { 
+                duration:1.2, x:dst.x, y:dst.y, ease:'power2.inOut', delay:i*0.1, 
+                onUpdate:() => layer.batchDraw(), 
+                onComplete:() => { if(i === dataShards.length - 1) { mergeAtHouse(); } }
+            }); 
+        });
+    }
+
+    function mergeAtHouse(){ 
+        servers.forEach(s => s.shard && s.shard.destroy());
+        gameState.shards = [];
+        const merged = iconFile({x:house.x()+18, y:house.y()+18, size:64, color:'#FFFFFF', type: 'data'}); 
+        merged.draggable(false); layer.add(merged); layer.draw();
+        for(let i=0;i<24;i++){ 
+            const dot = new Konva.Circle({x:merged.x()+32, y:merged.y()+38, radius:4+Math.random()*3, fill:['#22C55E','#3B82F6','#F59E0B','#EF4444'][i%4], opacity:.9}); 
+            layer.add(dot); 
+            const dx = (Math.random()*2-1)*120; const dy = (Math.random()*2-1)*90; 
+            gsap.to(dot, { x:dot.x()+dx, y:dot.y()+dy, opacity:0, duration:0.9, ease:'power2.out', onComplete:()=>dot.destroy() }); 
+        }
+        gsap.fromTo(merged, {scale:0.8, rotation:-6},{scale:1, rotation:0, duration:.5, ease:'back.out(2)'}); 
+        addXP(50, "Missão Completa!"); 
+        setBadge('Concluiu a Missão'); 
+        setHint('Parabéns!');
+        showExplanation('Missão Cumprida!', 'Você completou o ciclo! Este processo garante que os seus dados na nuvem estejam seguros e sempre acessíveis, não importa o que aconteça.');
+        playSound('success');
+        layer.draw(); 
+    }
+
+    // Event Listeners para os botões
+    btnUpload.addEventListener('click', () => { 
+        makeFile(); 
+        gsap.fromTo(cloud, {scale:0.96},{scale:1, duration:.2, ease:'back.out(2)'}); 
+    });
+    btnRecover.addEventListener('click', recoverFromFailure);
+    btnDownload.addEventListener('click', animateDownload);
+
+    // Inicialização visual da página
+    function initPage(){ 
+        drawBackground();
+        setupScene();
+        gsap.from('.brand-logo',{scale:0.8, duration:.3, ease:'back.out(2)'}); 
+        gsap.from('.hero h2',{y:16, opacity:0, duration:.4}); 
+        gsap.from('.hero p',{y:16, opacity:0, duration:.4, delay:.05}); 
+    }
+    
+    window.onload = function() {
+        initPage();
+    };
+  </script>
+</body>
+</html>
